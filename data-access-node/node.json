@@ -2,8 +2,8 @@
   "version": "1.0",
   "nodeType": "processing",
   "name": "Data Access Node",
-  "shortDescription": "Download files from a platform dataset (databank) into your artifacts and pass one of them on as Parquet",
-  "description": "Logs in to the platform with your own account (username and password stored as secrets in Settings, Secrets), downloads files from a platform dataset's databank through the file server, and keeps the original files, unchanged, in one folder of your artifacts (you can see it in the File Browser). One of the files, the only one or the one you name in 'File for the next nodes', is also written as a Parquet file for the next nodes. Supports CSV, JSON, GeoJSON, GeoPackage and Parquet files for that step (shapes become a geometry column of GeoJSON text). Give the dataset (databank) ID, and the file's path inside it when the databank holds more than one file. Use a * pattern or a folder in the file path to download several files.",
+  "shortDescription": "Read a platform dataset: download its files, or get its records (JSON datasets) or map features (GeoPackage datasets) as Parquet",
+  "description": "Logs in to the platform with your own account (username and password stored as secrets in Settings, Secrets) and reads a dataset the way you choose in 'What do you want to read?'. FILES (every dataset): downloads the dataset's files through the file server, one by one or as one ZIP, and keeps the original files, unchanged, in one folder of your artifacts (you can see it in the File Browser). One of the files, the only one or the one you name in 'File for the next nodes', is also written as a Parquet file for the next nodes. CSV, JSON, GeoJSON, GeoPackage and Parquet files are supported for that step (shapes become a geometry column of GeoJSON text). RECORDS (JSON datasets): reads the data through the platform's NGSI-LD data API, either all records, the records between two dates, or a complex query with a filter and a list of columns, and writes them as Parquet. MAP FEATURES (GeoPackage datasets): reads the features through the platform's OGC data API, all of them or only those inside a map box, and writes them as Parquet with a geometry column of GeoJSON text. Give the dataset (databank) ID, or a name or keyword to search the platform's catalogue for it; the settings are labelled Files, Records or Map features, and only the ones for your choice are used.",
   "lucideIcon": "CloudDownload",
   "color": "#0ea5e9",
   "hasInput": false,
@@ -18,35 +18,90 @@
       "placeholder": "e.g. data_access",
       "validation": {
         "patternKey": "snake_case"
-      }
+      },
+      "order": 1
     },
     "databank_id": {
       "type": "string",
       "label": "Dataset (databank) ID",
-      "description": "The ID of the platform dataset, as shown in its page address",
-      "required": true,
+      "description": "The ID of the platform dataset, as shown in its page address. The same ID is used for files, records and map features. Leave empty if you fill in 'Dataset name or keyword' instead.",
+      "required": false,
       "unique": false,
-      "placeholder": "e.g. e75f8171-ebbc-4ad4-a644-0554424ca5cb"
+      "placeholder": "e.g. e75f8171-ebbc-4ad4-a644-0554424ca5cb",
+      "order": 2
+    },
+    "dataset_name": {
+      "type": "string",
+      "label": "Dataset name or keyword (instead of the ID)",
+      "description": "Searches the platform's dataset catalogue. A dataset with exactly this name is used, or the only dataset that matches. If several match, the run stops and lists their names and IDs so you can pick one. Ignored when the ID is filled in.",
+      "required": false,
+      "unique": false,
+      "placeholder": "e.g. Green Belt Area in Agra, Uttar Pradesh",
+      "order": 3
+    },
+    "read_mode": {
+      "type": "select",
+      "label": "What do you want to read?",
+      "description": "How to read the dataset, the same three families of calls as the platform's API Explorer. Files: download the dataset's files (works for every dataset). Records: the data of a JSON dataset, through its NGSI-LD data API. Map features: the shapes of a GeoPackage dataset, through its OGC data API. A dataset can offer more than one of these. Only the settings whose label starts with the same word are used; the others are ignored.",
+      "required": false,
+      "unique": false,
+      "default": "files",
+      "options": [
+        {
+          "value": "files",
+          "label": "Files: download the dataset's files"
+        },
+        {
+          "value": "records",
+          "label": "Records: data of a JSON dataset (NGSI-LD)"
+        },
+        {
+          "value": "features",
+          "label": "Map features: shapes of a GeoPackage dataset (OGC)"
+        }
+      ],
+      "order": 4
     },
     "file_key": {
       "type": "string",
-      "label": "File path in the dataset",
+      "label": "Files: file path in the dataset",
       "description": "Which file to download, for example data/people.csv. Leave empty if the dataset has exactly one file. To download several files, use a pattern such as 2026-09-*.parquet, a folder ending in / (data/), or just * for every file. All of them are saved, unchanged, in one folder in your artifacts.",
       "required": false,
       "unique": false,
-      "placeholder": "e.g. data/people.csv"
+      "placeholder": "e.g. data/people.csv",
+      "order": 5
     },
     "use_file": {
       "type": "string",
-      "label": "File for the next nodes",
+      "label": "Files: file for the next nodes",
       "description": "Which of the downloaded files the next nodes (for example the SQL transformer) should work on, for example data/people.csv or just people.csv. Leave empty when only one file is downloaded; required when several are.",
       "required": false,
       "unique": false,
-      "placeholder": "e.g. people.csv"
+      "placeholder": "e.g. people.csv",
+      "order": 6
+    },
+    "zip_download": {
+      "type": "select",
+      "label": "Files: get everything as one ZIP",
+      "description": "Instead of one download per file, ask the platform for the whole dataset as one ZIP (the API Explorer's \"ZIP Download\") and unpack it here. 'File path' and 'File for the next nodes' then work on the files inside the ZIP. The originals are saved the same way.",
+      "required": false,
+      "unique": false,
+      "default": "no",
+      "options": [
+        {
+          "label": "No: one file at a time",
+          "value": "no"
+        },
+        {
+          "label": "Yes: the whole dataset as one ZIP",
+          "value": "yes"
+        }
+      ],
+      "order": 7
     },
     "max_files": {
       "type": "number",
-      "label": "Most files to download",
+      "label": "Files: most files to download",
       "description": "Safety limit when several files are downloaded. The node stops with a message if more files match.",
       "required": false,
       "unique": false,
@@ -55,15 +110,133 @@
         "minimum": 1,
         "maximum": 2000,
         "integer": true
-      }
+      },
+      "order": 8
     },
     "layer": {
       "type": "string",
-      "label": "Layer name (GeoPackage)",
+      "label": "Files: layer name (GeoPackage file)",
       "description": "Only for GeoPackage (.gpkg) files that hold more than one layer: which layer to load. The error message lists the layer names.",
       "required": false,
       "unique": false,
-      "placeholder": "e.g. roads"
+      "placeholder": "e.g. roads",
+      "order": 9
+    },
+    "records_query": {
+      "type": "select",
+      "label": "Records: which records",
+      "description": "All records: every record, page by page. Between two dates: only the records whose time falls between 'start time' and 'end time'. Complex query: the records between the two dates that also match one filter condition, with only the columns you list (the platform answers less than 20 days at a time, so a longer period is read in pieces).",
+      "required": false,
+      "unique": false,
+      "default": "all",
+      "options": [
+        {
+          "value": "all",
+          "label": "All records, page by page"
+        },
+        {
+          "value": "between",
+          "label": "Records between two dates"
+        },
+        {
+          "value": "filter",
+          "label": "Complex query: dates + filter + chosen columns"
+        }
+      ],
+      "order": 10
+    },
+    "start_time": {
+      "type": "string",
+      "label": "Records: start time",
+      "description": "Needed for 'between two dates' and 'complex query'. A date such as 2026-02-01, or a time such as 2026-02-01T09:30:00+05:30. Without a time zone, India time is used.",
+      "required": false,
+      "unique": false,
+      "placeholder": "e.g. 2026-02-01",
+      "order": 11
+    },
+    "end_time": {
+      "type": "string",
+      "label": "Records: end time",
+      "description": "Needed for 'between two dates' and 'complex query'. A date alone means the end of that day, so 2026-02-10 includes all of the 10th.",
+      "required": false,
+      "unique": false,
+      "placeholder": "e.g. 2026-02-10",
+      "order": 12
+    },
+    "time_field": {
+      "type": "string",
+      "label": "Records: time field of the dataset",
+      "description": "The name of the dataset's time column, which the dates are matched against. Most platform datasets use observationDateTime.",
+      "required": false,
+      "unique": false,
+      "default": "observationDateTime",
+      "placeholder": "observationDateTime",
+      "order": 13
+    },
+    "filter_q": {
+      "type": "string",
+      "label": "Records: filter (complex query only)",
+      "description": "Complex query only. ONE condition: a column, one of < > <= >= != == and a number, for example Temp_Max_celsius>27. The platform refuses two conditions joined with ';'. Leave empty for no filter.",
+      "required": false,
+      "unique": false,
+      "placeholder": "e.g. Temp_Max_celsius>27",
+      "order": 14
+    },
+    "pick_fields": {
+      "type": "string",
+      "label": "Records: columns to return (complex query only)",
+      "description": "Complex query only. A comma-separated list of 1 to 5 columns to keep (the platform's limit), for example observationDateTime,Rainfall_mm. Leave empty to get all columns.",
+      "required": false,
+      "unique": false,
+      "placeholder": "e.g. observationDateTime,Rainfall_mm",
+      "order": 15
+    },
+    "bbox": {
+      "type": "string",
+      "label": "Map features: map box (optional)",
+      "description": "Only the features inside this box: four numbers, west, south, east, north (longitude and latitude), for example 74.5,12.0,76.5,13.5. Leave empty to read every feature.",
+      "required": false,
+      "unique": false,
+      "placeholder": "e.g. 74.5,12.0,76.5,13.5",
+      "order": 16
+    },
+    "bbox_crs": {
+      "type": "string",
+      "label": "Map features: map box coordinate system (advanced)",
+      "description": "Leave as it is to give the box as longitude and latitude, which is what the API Explorer does.",
+      "required": false,
+      "unique": false,
+      "default": "http://www.opengis.net/def/crs/OGC/1.3/CRS84",
+      "placeholder": "http://www.opengis.net/def/crs/OGC/1.3/CRS84",
+      "order": 17
+    },
+    "page_size": {
+      "type": "number",
+      "label": "Records and Map features: rows per request",
+      "description": "How many rows to ask for in each request to the platform. The node keeps asking until everything is read. Lower it if the platform answers with an error about size. Some map datasets allow only 10 or 100 per request; the node then uses that number by itself.",
+      "required": false,
+      "unique": false,
+      "default": 1000,
+      "validation": {
+        "minimum": 1,
+        "maximum": 10000,
+        "integer": true
+      },
+      "order": 18
+    },
+    "max_records": {
+      "type": "number",
+      "label": "Records and Map features: most rows to fetch",
+      "description": "Safety limit. The node stops with a message if the request would return more rows than this; narrow it with dates, a filter or a map box, or raise the limit.",
+      "required": false,
+      "unique": false,
+      "default": 500000,
+      "validation": {
+        "minimum": 1,
+        "maximum": 5000000,
+        "integer": true
+      },
+      "order": 19
     },
     "username_secret": {
       "type": "string",
@@ -75,7 +248,8 @@
       "placeholder": "PLATFORM_USERNAME",
       "validation": {
         "patternKey": "identifier"
-      }
+      },
+      "order": 20
     },
     "password_secret": {
       "type": "string",
@@ -87,7 +261,8 @@
       "placeholder": "PLATFORM_PASSWORD",
       "validation": {
         "patternKey": "identifier"
-      }
+      },
+      "order": 21
     },
     "file_server_url": {
       "type": "string",
@@ -95,7 +270,17 @@
       "description": "Leave empty to use the platform's file server",
       "required": false,
       "unique": false,
-      "placeholder": "https://platform.iudx.io/files-connect-api/v1"
+      "placeholder": "https://platform.iudx.io/files-connect-api/v1",
+      "order": 22
+    },
+    "data_server_url": {
+      "type": "string",
+      "label": "Data server address (advanced)",
+      "description": "Leave empty to use the platform's data servers (records are read from /dataplane and map features from /geoserver under this address).",
+      "required": false,
+      "unique": false,
+      "placeholder": "https://platform.iudx.io",
+      "order": 23
     },
     "token_url": {
       "type": "string",
@@ -103,11 +288,12 @@
       "description": "Leave empty to use the platform's login server",
       "required": false,
       "unique": false,
-      "placeholder": "https://platform.iudx.io/auth/realms/iudx/protocol/openid-connect/token"
+      "placeholder": "https://platform.iudx.io/auth/realms/iudx/protocol/openid-connect/token",
+      "order": 24
     }
   },
   "hasOutput": true,
-  "outputDescription": "The chosen file as Parquet (the originals of all downloaded files are saved in your artifacts, in a 'files' folder next to it)",
+  "outputDescription": "Files: the chosen file as Parquet (the originals of all downloaded files are saved in your artifacts, in a 'files' folder next to it). Records and Map features: the rows as Parquet",
   "outputFiles": [
     {
       "name": "result",
